@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Mage of Seoul</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body { overflow: hidden; background: #000; }
+    canvas { display: block; }
+    #overlay {
+      position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+      background: rgba(0,0,0,0.8); display: flex; align-items: center;
+      justify-content: center; z-index: 10; cursor: pointer;
+    }
+    #overlay .info {
+      color: #fff; text-align: center; font-family: -apple-system, sans-serif;
+    }
+    #overlay h1 { font-size: 2.5rem; margin-bottom: 0.5rem; color: #aa88ff; }
+    #overlay h2 { font-size: 1.1rem; margin-bottom: 1.5rem; opacity: 0.5; font-weight: normal; }
+    #overlay p { font-size: 0.95rem; opacity: 0.7; margin-bottom: 0.4rem; }
+    #overlay .spells { margin-top: 1rem; text-align: left; display: inline-block; }
+    #overlay .spells span { color: #ffaa44; }
+    #crosshair {
+      position: fixed; top: 50%; left: 50%;
+      transform: translate(-50%, -50%);
+      width: 24px; height: 24px; z-index: 5;
+      pointer-events: none; display: none;
+    }
+    #crosshair::before, #crosshair::after {
+      content: ''; position: absolute; background: rgba(170,130,255,0.7);
+    }
+    #crosshair::before { width: 2px; height: 24px; left: 11px; top: 0; }
+    #crosshair::after { width: 24px; height: 2px; left: 0; top: 11px; }
+    #hud {
+      position: fixed; bottom: 20px; left: 20px; color: #fff;
+      font-family: monospace; font-size: 13px; z-index: 5;
+      pointer-events: none; display: none;
+    }
+    #hp-bar {
+      position: fixed; top: 20px; left: 20px; z-index: 5;
+      display: none; pointer-events: none;
+    }
+    #hp-bar .bar { width: 200px; height: 8px; background: #333; border-radius: 4px; overflow: hidden; }
+    #hp-bar .fill { height: 100%; background: #44cc66; transition: width 0.3s; border-radius: 4px; }
+    #hp-bar .label { color: #fff; font-family: monospace; font-size: 11px; margin-top: 2px; }
+    #mana-bar {
+      position: fixed; top: 52px; left: 20px; z-index: 5;
+      display: none; pointer-events: none;
+    }
+    #mana-bar .bar { width: 200px; height: 8px; background: #333; border-radius: 4px; overflow: hidden; }
+    #mana-bar .fill { height: 100%; background: #6688ff; transition: width 0.3s; border-radius: 4px; }
+    #mana-bar .label { color: #aaa; font-family: monospace; font-size: 11px; margin-top: 2px; }
+    #spell-input {
+      position: fixed; bottom: 60px; left: 50%; transform: translateX(-50%);
+      z-index: 8; display: none;
+    }
+    #spell-input input {
+      width: 400px; padding: 12px 18px; border: 2px solid #7744cc;
+      border-radius: 20px; background: rgba(0,0,0,0.85); color: #ddc8ff;
+      font-family: monospace; font-size: 16px; outline: none;
+      text-align: center;
+    }
+    #spell-input input::placeholder { color: #665588; }
+    #spell-input .spell-help {
+      margin-top: 10px; padding: 12px 16px;
+      background: rgba(0,0,0,0.75); border-radius: 12px;
+      color: #aa99cc; font-family: monospace; font-size: 12px;
+      line-height: 1.8; text-align: left; max-width: 400px;
+    }
+    #spell-input .spell-help .cat {
+      color: #ffaa44; font-weight: bold; margin-right: 4px;
+    }
+    #spell-log {
+      position: fixed; bottom: 90px; left: 50%; transform: translateX(-50%);
+      z-index: 7; pointer-events: none; text-align: center;
+      font-family: monospace; font-size: 14px; color: #ddc8ff;
+      opacity: 0; transition: opacity 0.3s;
+    }
+    #interact-hint {
+      position: fixed; top: 55%; left: 50%;
+      transform: translateX(-50%);
+      color: #fff; font-family: -apple-system, sans-serif;
+      font-size: 14px; opacity: 0; z-index: 5;
+      pointer-events: none; transition: opacity 0.2s;
+      background: rgba(0,0,0,0.5); padding: 6px 14px; border-radius: 6px;
+    }
+    #kill-count {
+      position: fixed; top: 20px; right: 20px; z-index: 5;
+      color: #ffaa44; font-family: monospace; font-size: 14px;
+      display: none; pointer-events: none;
+    }
+  </style>
+</head>
+<body>
+  <div id="overlay">
+    <div class="info">
+      <h1>Mage of Seoul</h1>
+      <h2>서울대입구역</h2>
+      <p>WASD: 이동 / 방향키 or 마우스: 시점</p>
+      <p>Space: 점프 / E: NPC 대화</p>
+      <p><strong>클릭: 마검 휘두르기 (연타 → 2단 콤보)</strong></p>
+      <p><strong>Enter: 주문 영창</strong></p>
+      <div class="spells">
+        <p>자유롭게 영창하세요:</p>
+        <p><span>fire</span>, <span>ice</span>, <span>lightning</span>, <span>dark</span>, <span>holy</span>, <span>poison</span>...</p>
+        <p><span>huge</span> / <span>tiny</span> / <span>fast</span> / <span>triple</span> / <span>ultimate</span>...</p>
+        <p style="opacity:0.5; margin-top:4px">예: "huge fire storm", "triple fast ice bolt", "ultimate lightning"</p>
+        <p style="opacity:0.5">"mega dark meteor", "godly holy nova", "heal"</p>
+      </div>
+      <p style="margin-top:1rem; opacity:0.4;">클릭하여 시작</p>
+    </div>
+  </div>
+  <div id="crosshair"></div>
+  <div id="hp-bar"><div class="bar"><div class="fill" style="width:100%"></div></div><div class="label">HP 100/100</div></div>
+  <div id="mana-bar"><div class="bar"><div class="fill" style="width:100%"></div></div><div class="label">MP 100/100</div></div>
+  <div id="hud">서울대입구역</div>
+  <div id="spell-input">
+    <input type="text" placeholder="주문을 영창하세요..." />
+    <div class="spell-help">
+      <span class="cat">원소</span> fire ice lightning dark holy poison wind earth water
+      <br><span class="cat">크기</span> tiny small big huge massive mega ultra giga
+      <br><span class="cat">속도</span> slow fast rapid instant sonic
+      <br><span class="cat">타입</span> bolt storm nova meteor wall rain barrage
+      <br><span class="cat">수량</span> double triple multi barrage thousand
+      <br><span class="cat">강도</span> strong ultimate legendary godly omega
+    </div>
+  </div>
+  <div id="spell-log"></div>
+  <div id="interact-hint"></div>
+  <div id="kill-count"></div>
+  <script type="module" src="/src/main.js"></script>
+</body>
+</html>
